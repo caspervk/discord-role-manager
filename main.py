@@ -38,8 +38,9 @@ class SelectChildrenView(View):
         # Remove old children
         parent = interaction.user
         for child in get_children(parent):
-            print(f"Unlinking {child} from {interaction.user}")
-            await child.remove_roles(CHILD_ROLE)
+            if not has_parent(child):
+                print(f"Unlinking {child} from {interaction.user}")
+                await child.remove_roles(CHILD_ROLE)
 
         # Add new children
         children = select.values
@@ -67,8 +68,9 @@ async def on_member_update(before: Member, after: Member) -> None:
     parent = after
     children = get_children(parent)
     for child in children:
-        print(f"{parent} lost parent role: unlinking {child}")
-        await child.remove_roles(CHILD_ROLE)
+        if not has_parent(child):
+            print(f"{parent} lost parent role: unlinking {child}")
+            await child.remove_roles(CHILD_ROLE)
     set_children(parent, [])
 
 
@@ -79,6 +81,10 @@ def get_children(parent: Member) -> set[Member]:
 
 def set_children(parent: Member, children: Iterable[Member]) -> None:
     LINKS[str(parent.id)] = {c.id for c in children}
+
+
+def has_parent(member: Member) -> bool:
+    return any(member.id in children for children in LINKS.values())
 
 
 with shelve.open("/data/links") as LINKS:
