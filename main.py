@@ -22,9 +22,8 @@ class Bot(commands.Bot):
         )
 
     async def setup_hook(self) -> None:
-        # Copy commands to server on startup
-        self.tree.copy_global_to(guild=GUILD)
-        await self.tree.sync(guild=GUILD)
+        # Sync commands to Discord on startup
+        await self.tree.sync(guild=None)
 
 
 bot = Bot()
@@ -37,28 +36,49 @@ class SelectChildrenView(View):
     ) -> None:
         # Remove old children
         parent = interaction.user
-        for child in get_children(parent):
+        old_children = get_children(parent)
+        for child in old_children:
             if not has_other_parents(child, parent):
                 print(f"Unlinking {child} from {interaction.user}")
                 await child.remove_roles(CHILD_ROLE)
 
         # Add new children
-        children = select.values
-        for child in children:
+        new_children = set(select.values)
+        for child in new_children:
             print(f"Linking {child} to {interaction.user}")
             await child.add_roles(CHILD_ROLE)
-        set_children(parent, children)
+        set_children(parent, new_children)
 
-        # Finish the interaction
-        await interaction.response.defer()
+        # Send feedback to the user
+        def members_list(members: Iterable[Member]) -> str:
+            return ", ".join(f"`{m.display_name}`" for m in members)
+
+        response = f"**Selected**: {members_list(new_children)}"
+        changes = []
+        if added := new_children - old_children:
+            changes.append(f"added: {members_list(added)}")
+        if removed := old_children - new_children:
+            changes.append(f"removed: {members_list(removed)}")
+        if changes:
+            response += "\n({})".format(", ".join(changes))
+        await interaction.response.edit_message(
+            content=response,
+            view=None,
+            delete_after=30,
+        )
+        self.stop()
+
+    async def on_timeout(self) -> None:
+        await self.message.delete()
+        self.stop()
 
 
 @bot.tree.command()
 async def link(interaction: discord.Interaction):
     """Link your role with other users."""
-    print(f"{interaction.user} linking")
     view = SelectChildrenView()
     await interaction.response.send_message(view=view, ephemeral=True)
+    view.message = await interaction.original_response()
 
 
 @bot.event
