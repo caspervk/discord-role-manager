@@ -96,7 +96,7 @@ async def on_member_update(before: Member, after: Member) -> None:
 
 def get_children(parent: Member) -> set[Member]:
     children_ids = LINKS.get(str(parent.id), set())
-    return {parent.guild.get_member(i) for i in children_ids}
+    return {m for i in children_ids if (m := parent.guild.get_member(i)) is not None}
 
 
 def set_children(parent: Member, children: Iterable[Member]) -> None:
